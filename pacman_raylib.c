@@ -25,7 +25,8 @@ typedef enum {
     SCREEN_START,
     SCREEN_PLAYING,
     SCREEN_WIN,
-    SCREEN_GAME_OVER
+    SCREEN_GAME_OVER,
+    SCREEN_QUIT
 } GameState;
 
 static const char map[MAP_HEIGHT][MAP_WIDTH + 1] = {
@@ -122,8 +123,8 @@ static int ghostCollision(Position pacman, Ghost ghosts[])
 static void drawPacman(Vector2 center, int direction, int moving)
 {
     float mouthAngle = moving
-        ? 45.0f * fabsf(sinf((float)GetTime() * 8.0f))
-        : 0.0f;
+        ? 5.0f + 40.0f * fabsf(sinf((float)GetTime() * 5.0f))
+        : 35.0f;
 
     float angle = (float)direction;
 
@@ -138,19 +139,19 @@ static void drawPacman(Vector2 center, int direction, int moving)
 
     Vector2 upper = {
         center.x + cosf((angle - mouthAngle) * DEG2RAD) *
-                    TILE_SIZE * 0.5f,
+                    TILE_SIZE * 0.65f,
         center.y + sinf((angle - mouthAngle) * DEG2RAD) *
-                    TILE_SIZE * 0.5f
+                    TILE_SIZE * 0.65f
     };
 
     Vector2 lower = {
         center.x + cosf((angle + mouthAngle) * DEG2RAD) *
-                    TILE_SIZE * 0.5f,
+                    TILE_SIZE * 0.65f,
         center.y + sinf((angle + mouthAngle) * DEG2RAD) *
                     TILE_SIZE * 0.5f
     };
 
-    DrawTriangle(tip, upper, lower, BLACK);
+    DrawTriangle(center, lower, upper, BLACK);
 }
 
 static void drawGhost(Ghost ghost)
@@ -284,20 +285,28 @@ int main(void)
             }
 
             if (IsKeyPressed(KEY_Q)) {
-                break;
+                state = SCREEN_QUIT;
+
             }
 
-            BeginDrawing();
-            ClearBackground(BLACK);
+            if (state == SCREEN_START) {
 
-            DrawText("PAC-MAN", 260, 90, 42, YELLOW);
-            DrawText("WASD or arrow keys to move",
-                     205, 180, 20, WHITE);
-            DrawText("P - Play", 280, 240, 24, GREEN);
-            DrawText("Q - Quit", 280, 280, 24, RED);
+                BeginDrawing();
+                ClearBackground(BLACK);
 
-            EndDrawing();
-            continue;
+                DrawText("PAC-MAN", (GetScreenWidth() - MeasureText("PAC-MAN", 42)) / 2, 90, 42, YELLOW);
+                DrawText("*** collect all the pellets to win *** ", (GetScreenWidth() - MeasureText("*** collect all the pellets to win ***", 24)) / 2, 150, 24, BLUE);
+                DrawText("W/A/S/D or arrow keys to move", (GetScreenWidth() - MeasureText("W/A/S/D or arrow keys to move", 18)) / 2, 200, 18, WHITE);
+                DrawText("P - Play", (GetScreenWidth() - MeasureText("P - Play", 24)) / 2, 240, 24, GREEN);
+                DrawText("Q - Quit", (GetScreenWidth() - MeasureText("Q - Quit", 24)) / 2, 280, 24, RED);
+
+                EndDrawing();
+                continue;
+            }
+
+        }
+        if (state == SCREEN_QUIT && IsKeyPressed(KEY_ENTER)) {
+            break;
         }
 
         if (state == SCREEN_PLAYING) {
@@ -328,7 +337,7 @@ int main(void)
             }
 
             if (IsKeyPressed(KEY_Q)) {
-                break;
+                state = SCREEN_QUIT;
             }
 
             if (!pacmanMoving && moveRequested) {
@@ -428,25 +437,37 @@ int main(void)
 
             DrawText(TextFormat("Score: %d   Lives: %d",
                                score, lives),
-                     10, 12, 20, WHITE);
+                     10, 12, 24, YELLOW);
 
-            DrawText("P: play  Q: quit",
-                     500, 16, 16, WHITE);
-        } else {
+            DrawText("P: Play  Q: Quit",
+                     500, 16, 24, YELLOW);
+        }
+        else if (state == SCREEN_QUIT) {
+            ClearBackground(BLACK);
+
+            DrawText("THANKS FOR PLAYING!",
+                (GetScreenWidth() - MeasureText("THANKS FOR PLAYING!", 42)) / 2, 150, 42, YELLOW);
+
+            DrawText(TextFormat("Final Score: %d", score),
+                (GetScreenWidth() - MeasureText(TextFormat("Final Score: %d", score), 26)) / 2, 220, 26, WHITE);
+
+            DrawText("Press ENTER to exit", (GetScreenWidth() - MeasureText("Press ENTER to exit", 20)) / 2, 270, 20, RED);
+        } 
+        else {
             ClearBackground(BLACK);
 
             DrawText(state == SCREEN_WIN
                          ? "YOU WIN!"
                          : "GAME OVER",
-                     245, 100, 42,
+                     (GetScreenWidth() - MeasureText(state == SCREEN_WIN ? "YOU WIN!" : "GAME OVER", 42)) / 2, 100, 42,
                      state == SCREEN_WIN ? GREEN : RED);
 
             DrawText(TextFormat("Final score: %d",
                                score),
-                     270, 180, 24, WHITE);
+                     (GetScreenWidth() - MeasureText(TextFormat("Final score: %d", score), 24)) / 2, 180, 24, WHITE);
 
-            DrawText("P - Play again", 260, 250, 22, GREEN);
-            DrawText("Q - Quit", 290, 290, 22, RED);
+            DrawText("P - Play again", (GetScreenWidth() - MeasureText("P - Play again", 22)) / 2, 250, 22, GREEN);
+            DrawText("Q - Quit", (GetScreenWidth() - MeasureText("Q - Quit", 22)) / 2, 290, 22, RED);
 
             if (IsKeyPressed(KEY_P)) {
                 resetGame(&pacman, ghosts);
@@ -458,7 +479,7 @@ int main(void)
             }
 
             if (IsKeyPressed(KEY_Q)) {
-                break;
+                state = SCREEN_QUIT;
             }
         }
 
