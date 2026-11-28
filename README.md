@@ -11,3 +11,37 @@ We expect the following challenges:
 - creating a maze with restrictive walls
 - track defeats for respawn logic
 
+## How to Run
+
+### Requirements
+- Linux
+- Macos
+- `gcc` compiler
+- [raylib](https://www.raylib.com/) graphics library
+
+### 1. Install raylib (one time only)
+Try the package manager first:
+```bash
+sudo apt update
+sudo apt install build-essential libraylib-dev
+```
+
+If that says `Unable to locate package`, build raylib from source:
+```bash
+sudo apt install build-essential git libasound2-dev libx11-dev libxrandr-dev libxi-dev libgl1-mesa-dev libglu1-mesa-dev libxcursor-dev libxinerama-dev
+git clone --depth 1 https://github.com/raysan5/raylib.git
+cd raylib/src
+make PLATFORM=PLATFORM_DESKTOP
+sudo make install
+```
+
+### 2. Compile the game
+From inside the project folder:
+```bash
+gcc pacman_raylib.c -o pacman -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
+```
+
+### 3. Run
+```bash
+./pacman
+```
