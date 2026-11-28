@@ -10,6 +10,8 @@
 #define HUD_HEIGHT 50
 #define GHOST_COUNT 4
 #define STARTING_LIVES 3
+#define POWER_DURATION 7.0f
+#define GHOST_EAT_POINTS 200
 
 typedef struct {
     int row;
@@ -51,6 +53,15 @@ static char board[MAP_HEIGHT][MAP_WIDTH + 1];
 static int score;
 static int pelletsLeft;
 static int lives;
+static float powerTimer;
+static const Position ghostStarts[GHOST_COUNT] = {
+    {5, 17},
+    {3, 13},
+    {5, 1},
+    {7, 10}
+}; 
+
+
 
 static int isWalkable(int row, int column)
 {
@@ -76,6 +87,7 @@ static void resetGame(Position *pacman, Ghost ghosts[])
     score = 0;
     pelletsLeft = 0;
     lives = STARTING_LIVES;
+    powerTimer = 0.0f;
 
     for (int row = 0; row < MAP_HEIGHT; row++) {
         for (int column = 0; column < MAP_WIDTH; column++) {
@@ -105,6 +117,7 @@ static void eatPellet(Position pacman)
         board[pacman.row][pacman.column] = ' ';
         score += 30;
         pelletsLeft--;
+        powerTimer = POWER_DURATION;
     }
 }
 
@@ -113,11 +126,11 @@ static int ghostCollision(Position pacman, Ghost ghosts[])
     for (int i = 0; i < GHOST_COUNT; i++) {
         if (pacman.row == ghosts[i].position.row &&
             pacman.column == ghosts[i].position.column) {
-            return 1;
+            return i;
         }
     }
 
-    return 0;
+    return -1;
 }
 
 static void drawPacman(Vector2 center, int direction, int moving)
@@ -211,7 +224,11 @@ static void drawMaze(Ghost ghosts[])
     }
 
     for (int i = 0; i < GHOST_COUNT; i++) {
-        drawGhost(ghosts[i]);
+        Ghost ghost = ghosts[i];
+        if (powerTimer > 0.0f) {
+            ghost.color = DARKBLUE;
+        }
+        drawGhost(ghost);
     }
 }
 
@@ -312,6 +329,13 @@ int main(void)
         if (state == SCREEN_PLAYING) {
             ghostTimer += frameTime;
 
+            if (powerTimer > 0.0f) {
+                powerTimer -= frameTime;
+                if (powerTimer < 0.0f) {
+                    powerTimer = 0.0f;
+                }
+            }
+
             if (IsKeyPressed(KEY_W) ||
                 IsKeyPressed(KEY_UP)) {
                 requestedDirection = 1;
@@ -403,7 +427,11 @@ int main(void)
                 }
             }
 
-            if (ghostCollision(pacman, ghosts)) {
+            int hit = ghostCollision(pacman, ghosts);
+            if (hit >= 0 && powerTimer > 0.0f) {
+                score += GHOST_EAT_POINTS;
+                ghosts[hit].position = ghostStarts[hit];
+            } else if (hit >= 0) {
                 lives--;
 
                 if (lives > 0) {
@@ -434,6 +462,9 @@ int main(void)
             drawPacman(pacmanPixel,
                        pacmanDirection,
                        pacmanMoving);
+            if (powerTimer > 0.0f) {
+                DrawText(TextFormat("POWER: %.0f", powerTimer), 300, 16, 24, SKYBLUE);
+            }
 
             DrawText(TextFormat("Score: %d   Lives: %d",
                                score, lives),
