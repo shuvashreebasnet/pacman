@@ -12,6 +12,11 @@
 #define STARTING_LIVES 3
 #define POWER_DURATION 7.0f
 #define GHOST_EAT_POINTS 200
+#define CHASE_HEAD_START 12
+#define CHASE_SLOWDOWN 2
+#define SHY_DISTANCE 8
+#define SHY_CORNER_ROW 13
+#define SHY_CORNER_COLUMN 1
 
 typedef struct {
     int row;
@@ -21,6 +26,8 @@ typedef struct {
 typedef struct {
     Position position;
     Color color;
+    int previousRow;
+    int previousColumn;
 } Ghost;
 
 typedef enum {
@@ -59,7 +66,7 @@ static const Position ghostStarts[GHOST_COUNT] = {
     {3, 13},
     {5, 1},
     {7, 10}
-}; 
+};
 
 
 
@@ -101,10 +108,11 @@ static void resetGame(Position *pacman, Ghost ghosts[])
     pacman->row = 7;
     pacman->column = 14;
 
-    ghosts[0].position = (Position){5, 17};
-    ghosts[1].position = (Position){3, 13};
-    ghosts[2].position = (Position){5, 1};
-    ghosts[3].position = (Position){7, 10};
+    for (int i = 0; i < GHOST_COUNT; i++) {
+        ghosts[i].position = ghostStarts[i];
+        ghosts[i].previousRow = -1;
+        ghosts[i].previousColumn = -1;
+    }
 }
 
 static void eatPellet(Position pacman)
@@ -250,9 +258,83 @@ static void moveGhost(Ghost *ghost)
         ghost->position.column + directions[choice][1];
 
     if (isWalkable(newRow, newColumn)) {
+        ghost->previousRow = ghost->position.row;
+        ghost->previousColumn = ghost->position.column;
         ghost->position.row = newRow;
         ghost->position.column = newColumn;
     }
+}
+
+static int distance(int row1, int column1, int row2, int column2)
+{
+    return abs(row1 - row2) + abs(column1 - column2);
+}
+
+static void moveGhostToward(Ghost *ghost, Position target)
+{
+    int rowChange[4] = {-1, 1, 0, 0};
+    int columnChange[4] = {0, 0, -1, 1};
+    int bestRows[4];
+    int bestColumns[4];
+    int bestCount = 0;
+    int bestDistance = 0;
+    int nextRow;
+    int nextColumn;
+    int i;
+
+    for (i = 0; i < 4; i++)
+    {
+        int newRow = ghost->position.row + rowChange[i];
+        int newColumn = ghost->position.column + columnChange[i];
+
+        if (!isWalkable(newRow, newColumn))
+        {
+            continue;
+        }
+
+        if (newRow == ghost->previousRow && newColumn == ghost->previousColumn)
+        {
+            continue;
+        }
+
+        int d = distance(newRow, newColumn, target.row, target.column);
+
+        if (bestCount == 0 || d < bestDistance)
+        {
+            bestDistance = d;
+            bestCount = 0;
+            bestRows[bestCount] = newRow;
+            bestColumns[bestCount] = newColumn;
+            bestCount++;
+        }
+        else if (d == bestDistance)
+        {
+            bestRows[bestCount] = newRow;
+            bestColumns[bestCount] = newColumn;
+            bestCount++;
+        }
+    }
+
+    if (bestCount == 0)
+    {
+        if (!isWalkable(ghost->previousRow, ghost->previousColumn))
+        {
+            return;
+        }
+        nextRow = ghost->previousRow;
+        nextColumn = ghost->previousColumn;
+    }
+    else
+    {
+        int choice = GetRandomValue(0, bestCount - 1);
+        nextRow = bestRows[choice];
+        nextColumn = bestColumns[choice];
+    }
+
+    ghost->previousRow = ghost->position.row;
+    ghost->previousColumn = ghost->position.column;
+    ghost->position.row = nextRow;
+    ghost->position.column = nextColumn;
 }
 
 int main(void)
@@ -261,10 +343,10 @@ int main(void)
     Position target;
 
     Ghost ghosts[GHOST_COUNT] = {
-        {{5, 17}, RED},
-        {{3, 13}, PINK},
-        {{5, 1}, SKYBLUE},
-        {{7, 10}, ORANGE}
+        {{5, 17}, RED, -1, -1},
+        {{3, 13}, PINK, -1, -1},
+        {{5, 1}, SKYBLUE, -1, -1},
+        {{7, 10}, ORANGE, -1, -1}
     };
 
     GameState state = SCREEN_START;
@@ -276,6 +358,7 @@ int main(void)
 
     Vector2 pacmanPixel;
     float ghostTimer = 0.0f;
+    int tick = 0;
 
     InitWindow(MAP_WIDTH * TILE_SIZE,
                HUD_HEIGHT + MAP_HEIGHT * TILE_SIZE,
@@ -298,6 +381,7 @@ int main(void)
                 pacmanPixel = tileCenter(pacman);
                 pacmanMoving = 0;
                 moveRequested = 0;
+                tick = 0;
                 state = SCREEN_PLAYING;
             }
 
@@ -421,9 +505,26 @@ int main(void)
 
             if (ghostTimer >= 0.25f) {
                 ghostTimer = 0.0f;
+                tick++;
 
                 for (int i = 0; i < GHOST_COUNT; i++) {
-                    moveGhost(&ghosts[i]);
+                    if (i == 0 && powerTimer == 0.0f) {
+                        if (tick > CHASE_HEAD_START && tick % CHASE_SLOWDOWN == 0) {
+                            moveGhostToward(&ghosts[i], pacman);
+                        }
+                    } else if (i == 3 && powerTimer == 0.0f) {
+                        if (tick > CHASE_HEAD_START && tick % CHASE_SLOWDOWN == 0) {
+                            Position shyTarget = pacman;
+
+                            if (distance(ghosts[i].position.row, ghosts[i].position.column, pacman.row, pacman.column) <= SHY_DISTANCE) {
+                                shyTarget.row = SHY_CORNER_ROW;
+                                shyTarget.column = SHY_CORNER_COLUMN;
+                            }
+                            moveGhostToward(&ghosts[i], shyTarget);
+                        }
+                    } else {
+                        moveGhost(&ghosts[i]);
+                    }
                 }
             }
 
@@ -431,6 +532,8 @@ int main(void)
             if (hit >= 0 && powerTimer > 0.0f) {
                 score += GHOST_EAT_POINTS;
                 ghosts[hit].position = ghostStarts[hit];
+                ghosts[hit].previousRow = -1;
+                ghosts[hit].previousColumn = -1;
             } else if (hit >= 0) {
                 lives--;
 
@@ -441,10 +544,12 @@ int main(void)
                     pacmanMoving = 0;
                     moveRequested = 0;
 
-                    ghosts[0].position = (Position){5, 17};
-                    ghosts[1].position = (Position){3, 13};
-                    ghosts[2].position = (Position){5, 1};
-                    ghosts[3].position = (Position){7, 10};
+                    for (int i = 0; i < GHOST_COUNT; i++) {
+                        ghosts[i].position = ghostStarts[i];
+                        ghosts[i].previousRow = -1;
+                        ghosts[i].previousColumn = -1;
+                    }
+                    tick = 0;
                 } else {
                     state = SCREEN_GAME_OVER;
                 }
@@ -483,7 +588,7 @@ int main(void)
                 (GetScreenWidth() - MeasureText(TextFormat("Final Score: %d", score), 26)) / 2, 220, 26, WHITE);
 
             DrawText("Press ENTER to exit", (GetScreenWidth() - MeasureText("Press ENTER to exit", 20)) / 2, 270, 20, RED);
-        } 
+        }
         else {
             ClearBackground(BLACK);
 
@@ -506,6 +611,7 @@ int main(void)
                 pacmanPixel = tileCenter(pacman);
                 pacmanMoving = 0;
                 moveRequested = 0;
+                tick = 0;
                 state = SCREEN_PLAYING;
             }
 
